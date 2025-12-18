@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>神戸の気温 - 直近一週間</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Hiragino Sans', 'Meiryo', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+        }
+        .info {
+            margin-top: 20px;
+            padding: 16px;
+            background: #f5f5f5;
+            border-radius: 8px;
+            font-size: 14px;
+            color: #666;
+        }
+        .info p {
+            margin: 4px 0;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        .error {
+            text-align: center;
+            padding: 40px;
+            color: #e74c3c;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 16px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 12px;
+            color: white;
+            min-width: 120px;
+        }
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .stat-label {
+            font-size: 12px;
+            opacity: 0.9;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌡️ 神戸の気温 - 直近一週間</h1>
+        <div class="card">
+            <div id="loading" class="loading">データを読み込んでいます...</div>
+            <div id="error" class="error" style="display: none;"></div>
+            <div id="content" style="display: none;">
+                <div class="chart-container">
+                    <canvas id="temperatureChart"></canvas>
+                </div>
+                <div class="stats" id="stats"></div>
+                <div class="info">
+                    <p><strong>📍 位置:</strong> 神戸市（緯度: 34.69°, 経度: 135.20°）</p>
+                    <p><strong>📊 データソース:</strong> Open-Meteo API</p>
+                    <p><strong>🕐 最終更新:</strong> <span id="updateTime"></span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 神戸の座標
+        const KOBE_LAT = 34.69;
+        const KOBE_LON = 135.20;
+
+        async function fetchTemperatureData() {
+            // Open-Meteo APIで直近7日間のデータを取得
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${KOBE_LAT}&longitude=${KOBE_LON}&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean&past_days=7&forecast_days=1&timezone=Asia/Tokyo`;
+
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error('データの取得に失敗しました');
+            }
+            return await response.json();
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            const month = date.getMonth() + 1;
+            const day = date.getDate();
+            const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+            const weekday = weekdays[date.getDay()];
+            return `${month}/${day}(${weekday})`;
+        }
+
+        function createChart(data) {
+            const ctx = document.getElementById('temperatureChart').getContext('2d');
+            const labels = data.daily.time.map(formatDate);
+
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: '最高気温',
+                            data: data.daily.temperature_2m_max,
+                            borderColor: '#e74c3c',
+                            backgroundColor: 'rgba(231, 76, 60, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.3,
+                            pointRadius: 6,
+                            pointHoverRadius: 8
+                        },
+                        {
+                            label: '平均気温',
+                            data: data.daily.temperature_2m_mean,
+                            borderColor: '#f39c12',
+                            backgroundColor: 'rgba(243, 156, 18, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.3,
+                            pointRadius: 6,
+                            pointHoverRadius: 8
+                        },
+                        {
+                            label: '最低気温',
+                            data: data.daily.temperature_2m_min,
+                            borderColor: '#3498db',
+                            backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.3,
+                            pointRadius: 6,
+                            pointHoverRadius: 8
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                font: {
+                                    size: 14
+                                },
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${context.parsed.y.toFixed(1)}°C`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            title: {
+                                display: true,
+                                text: '気温 (°C)',
+                                font: {
+                                    size: 14
+                                }
+                            },
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.1)'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.1)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function displayStats(data) {
+            const maxTemps = data.daily.temperature_2m_max;
+            const minTemps = data.daily.temperature_2m_min;
+            const meanTemps = data.daily.temperature_2m_mean;
+
+            const overallMax = Math.max(...maxTemps);
+            const overallMin = Math.min(...minTemps);
+            const avgMean = (meanTemps.reduce((a, b) => a + b, 0) / meanTemps.length).toFixed(1);
+
+            const statsHtml = `
+                <div class="stat-item">
+                    <div class="stat-value">${overallMax.toFixed(1)}°C</div>
+                    <div class="stat-label">期間中の最高気温</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${avgMean}°C</div>
+                    <div class="stat-label">期間中の平均気温</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${overallMin.toFixed(1)}°C</div>
+                    <div class="stat-label">期間中の最低気温</div>
+                </div>
+            `;
+            document.getElementById('stats').innerHTML = statsHtml;
+        }
+
+        async function init() {
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            const contentEl = document.getElementById('content');
+
+            try {
+                const data = await fetchTemperatureData();
+
+                loadingEl.style.display = 'none';
+                contentEl.style.display = 'block';
+
+                createChart(data);
+                displayStats(data);
+
+                document.getElementById('updateTime').textContent =
+                    new Date().toLocaleString('ja-JP');
+
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                errorEl.style.display = 'block';
+                errorEl.textContent = `エラー: ${error.message}`;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
